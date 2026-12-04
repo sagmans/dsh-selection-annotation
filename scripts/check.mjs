@@ -1,8 +1,15 @@
+/**
+ * Repository validation entrypoint for local hooks and CI-free verification.
+ * Runs pinned tool-floor checks, source format/lint/privacy checks, manifest
+ * contract checks, and host/client registration smoke without installing deps.
+ */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createContext, Script } from 'node:vm';
+import { CheckError, checkManifest, LICENSE_FILE } from './check-manifest.mjs';
+import { compareSemver, parseStableSemver } from './semver.mjs';
 
 // Bounds keep local gates deterministic without installing project dependencies.
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -15,12 +22,6 @@ const TEMPLATE_SHELL = /^scripts\/setup-hooks$/u;
 const BASH_SHEBANG = /^#!\s*(?:\/usr\/bin\/env\s+(?:-S\s+)?bash|\/\S*\/bash)(?:\s|$)/u;
 // Pinned gate binaries and config live in mise.toml so stale global tools fail closed.
 const MISE_CONFIG = 'mise.toml';
-const EXACT_VERSION = /^(\d+)\.(\d+)\.(\d+)$/u;
-const PRIVATE_DIST_PATTERNS = [
-  /^(?:scripts|\.githooks|\.git|node_modules)(?:\/|$)/u,
-  /(?:^|\/)(?:\.?mise(?:\.[^/]+)?\.toml|(?:\.mise|mise)\/config\.toml)$/u,
-  /(?:\.env|\.log$|\.tgz$)/u,
-];
 const NODE_CHECK_ARGS = ['--check', '--input-type=module'];
 const SHELLCHECK_ARGS = ['--norc', '--external-sources', '--severity=style'];
 const SHFMT_ARGS = ['-d', '-i', '0'];
@@ -49,12 +50,8 @@ const PRIVACY_PATTERNS = [
   /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/u,
 ];
 const UNSAFE_SOURCE = /\b(?:eval\s*\(|new\s+Function\s*\(|document\.write\s*\()/u;
-const REQUIRED_FILES = ['index.js', 'client.js', 'cordis.patch.yml', 'icon.svg', 'README.md'];
 const mode = process.argv[2] ?? 'full';
 const IS_STAGED = mode === 'staged';
-
-/** A single boundary error keeps command output useful without printing source secrets. */
-class CheckError extends Error {}
 
 /** Native subprocesses are bounded and never invoke a shell. */
 function run(command, args, options = {}) {
@@ -98,28 +95,14 @@ function read(path, staged = IS_STAGED) {
   return text;
 }
 
-/** Enforce exact X.Y.Z triples so floating expressions or pre-releases fail closed. */
-function parseExactVersion(text) {
-  const match = EXACT_VERSION.exec(text);
-  return match ? match.slice(1).map(Number) : null;
-}
-
 /**
  * Inspect only the first version-like token in CLI output (for example `deno --version`,
  * which also prints V8 and TypeScript) so a rejected pre-release or 4-part version cannot
  * fall through and match a later line.
  */
-function parseVersion(text) {
+function parseToolVersion(text) {
   const token = /(?:^|[^\d.])(\d+\.\d+\.\d+(?:[.-][\w.-]+)?)/u.exec(text)?.[1];
-  return token ? parseExactVersion(token) : null;
-}
-
-/** Fail closed unless `actual` meets or exceeds the pinned `minimum` triple. */
-function versionAtLeast(actual, minimum) {
-  for (let i = 0; i < minimum.length; i += 1) {
-    if (actual[i] !== minimum[i]) return actual[i] > minimum[i];
-  }
-  return true;
+  return token ? parseStableSemver(token) : null;
 }
 
 /**
@@ -142,7 +125,7 @@ function loadToolFloors() {
     const match = /^([A-Za-z0-9_-]+)\s*=\s*"([^"]+)"$/u.exec(line);
     if (!match) throw new CheckError(`${MISE_CONFIG}: cannot parse tool pin: ${line}`);
     if (floors.has(match[1])) throw new CheckError(`${MISE_CONFIG}: duplicate pin for ${match[1]}`);
-    const parsed = parseExactVersion(match[2]);
+    const parsed = parseStableSemver(match[2]);
     if (!parsed) throw new CheckError(`${MISE_CONFIG}: exact X.Y.Z pin required for ${match[1]}: ${match[2]}`);
     floors.set(match[1], parsed);
   }
@@ -160,10 +143,10 @@ function requireTool(name) {
   const minimum = loadToolFloors().get(name);
   if (!minimum) throw new CheckError(`${MISE_CONFIG}: missing required pin for ${name}`);
   const out = name === 'node' ? process.versions.node : run(name, ['--version']);
-  const actual = parseVersion(out);
-  if (!actual || !versionAtLeast(actual, minimum)) {
+  const actual = parseToolVersion(out);
+  if (!actual || compareSemver(actual, minimum) < 0) {
     throw new CheckError(
-      `${name} >= ${minimum.join('.')} required (see ${MISE_CONFIG}); found ${actual ? actual.join('.') : 'unknown'}`,
+      `${name} >= ${minimum.raw} required (see ${MISE_CONFIG}); found ${actual ? actual.raw : 'unknown'}`,
     );
   }
   verifiedTools.add(name);
@@ -214,6 +197,14 @@ function checkJavaScript(path, text) {
   }
 }
 
+/** Share one path predicate across staged and full modes so checked files never diverge. */
+function isCheckedSource(path) {
+  if (!path) return false;
+  if (LOCAL_SHELL.test(path)) return true;
+  if (path.startsWith('.githooks/')) return false;
+  return SOURCE_EXT.test(path) || path === LICENSE_FILE;
+}
+
 /** The staged format contract is intentionally small; it never rewrites user changes. */
 function checkSource(path) {
   const text = read(path);
@@ -231,102 +222,6 @@ function checkSource(path) {
   if (/\.(?:js|mjs)$/u.test(path)) checkJavaScript(path, text);
 }
 
-/** Distribution is an explicit allowlist, not whatever happens to be in a checkout. */
-function checkManifestShape(manifest) {
-  if (manifest.type !== 'module' || typeof manifest.name !== 'string' || !/^@[^/]+\/[^/]+$/u.test(manifest.name)) {
-    throw new CheckError('manifest: require scoped ESM package');
-  }
-  if (typeof manifest.version !== 'string' || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/u.test(manifest.version)) {
-    throw new CheckError('manifest: require a valid release version');
-  }
-  for (const key of ['dependencies', 'devDependencies', 'optionalDependencies']) {
-    if (Object.keys(manifest[key] ?? {}).length) {
-      throw new CheckError(`dependency review required: ${key} must remain empty`);
-    }
-  }
-  if (!Array.isArray(manifest.files) || !manifest.files.length) {
-    throw new CheckError('manifest: missing distribution allowlist');
-  }
-}
-
-/** One path policy is shared by every distribution entry. */
-function distributionMatches(pattern, files) {
-  if (
-    typeof pattern !== 'string' || pattern.startsWith('/') || pattern.includes('..') || !/^[\w./*-]+$/u.test(pattern)
-  ) throw new CheckError('manifest: unsafe distribution path');
-  const matcher = new RegExp(
-    `^${pattern.replace(/[.+?^${}()|[\]\\]/gu, '\\$&').replaceAll('*', '[^/]*')}(?:/.*)?$`,
-    'u',
-  );
-  const matches = files.filter((file) => matcher.test(file));
-  if (!matches.length) throw new CheckError(`manifest: empty distribution entry ${pattern}`);
-  return matches;
-}
-
-/** Files must be explicitly distributable before exports can expose them. */
-function checkDistribution(manifest, files) {
-  const listed = new Set();
-  for (const pattern of manifest.files) {
-    const matches = distributionMatches(pattern, files);
-    for (const path of matches) {
-      if (PRIVATE_DIST_PATTERNS.some((pattern) => pattern.test(path))) {
-        throw new CheckError(`manifest: private tooling in distribution: ${path}`);
-      }
-      listed.add(path);
-    }
-  }
-  for (const path of REQUIRED_FILES) {
-    if (!listed.has(path)) throw new CheckError(`manifest: required artifact not distributed: ${path}`);
-  }
-  return listed;
-}
-
-/** An export must exist in the publishable file set, not only the working tree. */
-function checkExports(manifest, files, listed) {
-  const targets = Object.values(manifest.exports ?? {});
-  if (!targets.length || manifest.exports['.'] !== './index.js' || manifest.exports['./client'] !== './client.js') {
-    throw new CheckError('manifest: missing host/client exports');
-  }
-  for (const target of targets) {
-    if (typeof target !== 'string' || !target.startsWith('./')) {
-      throw new CheckError('manifest: exports must be local file targets');
-    }
-    const pattern = target.slice(2);
-    const matcher = new RegExp(`^${pattern.replaceAll('.', '\\.').replaceAll('*', '[^/]*')}$`, 'u');
-    const matches = files.filter((path) => matcher.test(path));
-    if (!matches.length || matches.some((path) => !listed.has(path))) {
-      throw new CheckError(`manifest: export missing from distribution: ${target}`);
-    }
-  }
-}
-
-/** Loader and locale shape checks catch incompatible package metadata without runtime packages. */
-function checkLoaderMetadata(manifest, files, listed) {
-  if (manifest.dsh?.bundle?.patch !== './cordis.patch.yml' || manifest.dsh?.client?.platform !== 'web') {
-    throw new CheckError('manifest: missing bundle/client contract');
-  }
-  const patch = read('cordis.patch.yml');
-  if (!patch.includes(manifest.name)) throw new CheckError('patch package name does not match manifest');
-  const locales = files.filter((path) => /^locale\/[^/]+\.json$/u.test(path));
-  const localeKeys = locales.map((path) => Object.keys(JSON.parse(read(path))).sort().join('\n'));
-  if (locales.length < 2 || new Set(localeKeys).size !== 1) {
-    throw new CheckError('locale dictionaries must have matching keys');
-  }
-  for (const path of files.filter((file) => file.startsWith('vendor/'))) {
-    if (!listed.has(path)) throw new CheckError(`vendor asset missing from distribution: ${path}`);
-  }
-}
-
-/** Keep each failure category independent so scanner complexity remains bounded. */
-function checkManifest(files) {
-  const manifest = JSON.parse(read('package.json'));
-  checkManifestShape(manifest);
-  const listed = checkDistribution(manifest, files);
-  checkExports(manifest, files, listed);
-  checkLoaderMetadata(manifest, files, listed);
-  return manifest;
-}
-
 /** Smoke the real module registration, not private functions or mocked application state. */
 function smoke(manifest) {
   let registrations = 0;
@@ -334,9 +229,7 @@ function smoke(manifest) {
     load(definition) {
       registrations += 1;
       if (definition.id !== manifest.name || typeof definition.factory !== 'function') {
-        throw new CheckError(
-          'client loader contract mismatch',
-        );
+        throw new CheckError('client loader contract mismatch');
       }
     },
   };
@@ -360,9 +253,7 @@ try {
     const output = run('git', ['diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z'], {
       env: { ...process.env, GIT_INDEX_FILE: process.env.PROJECT_HOOK_INDEX_FILE ?? process.env.GIT_INDEX_FILE },
     });
-    const paths = output.split('\0').filter((path) =>
-      path && (LOCAL_SHELL.test(path) || (SOURCE_EXT.test(path) && !path.startsWith('.githooks/')))
-    );
+    const paths = output.split('\0').filter(isCheckedSource);
     if (paths.length > 0) {
       requireTool('node');
       for (const path of paths) checkSource(path);
@@ -374,12 +265,14 @@ try {
     const hookFiles = LOCAL_HOOK_DIRS.flatMap((directory) =>
       readdirSync(resolve(ROOT, '.githooks', directory)).map((name) => `.githooks/${directory}/${name}`)
     );
-    for (const path of [...files, ...hookFiles].filter((file) => SOURCE_EXT.test(file) || LOCAL_SHELL.test(file))) {
+    for (const path of [...files, ...hookFiles].filter(isCheckedSource)) {
       checkSource(path);
     }
-    const manifest = checkManifest(files);
+    const manifest = checkManifest(files, read);
     smoke(manifest);
-    console.log(`PASS ${mode}: syntax/static lint, JSON shape/locale keys, privacy, distribution, module smoke`);
+    console.log(
+      `PASS ${mode}: syntax/static lint, JSON shape/compatibility/peers/license/locale keys, privacy, distribution, module smoke`,
+    );
   }
 } catch (error) {
   console.error(`FAIL check (${mode}): ${error.message}`);
