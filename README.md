@@ -43,12 +43,41 @@ cards above the message.
   message is sent.
 - Queue previews show a summary line instead of full cards.
 
+## Compatibility
+
+- **DSH:** `>=0.2.2-rc.1 <0.3.0-0` (verified on `0.2.2-rc.5`)
+- **Profiles:** `web`, `desktop`
+- **Node.js:** `>=22.19.0` package floor (DSH `>=0.2.2-rc.1` requires Node.js
+  `>=24.9.0`)
+- **Peer dependencies:** `@deepseek-ai/dsh-client-ui-conversation` and
+  `@deepseek-ai/dsh-web-app` (`>=0.2.2-rc.1 <0.3.0-0`)
+
 ## Install from source
 
-Clone this repository, then install its directory through the DSH plugin
-manager. Keep the checkout in place: a local directory installation links to
-this source. The package name stays unchanged so an existing profile can keep
-its registration.
+This package stays private as `@local/selection-annotation` and is installed
+from a local checkout rather than npm, so existing local and Desktop profile
+registrations remain intact. Keep the checkout in place because a local path
+installation links directly to this source directory.
+
+Web profile:
+
+```sh
+git clone https://github.com/sagmans/dsh-selection-annotation.git
+dsh plugin --profile web add /absolute/path/to/dsh-selection-annotation
+```
+
+Desktop profile: install the absolute checkout path from the in-app Plugin
+Manager. To use the CLI instead, open DeepSeek Harness Desktop once to
+initialize its profile, quit it completely, and run the Desktop-installed `dsh`
+CLI (the npm `@deepseek-ai/dsh` CLI rejects `--profile desktop`):
+
+```sh
+dsh plugin --profile desktop add /absolute/path/to/dsh-selection-annotation
+```
+
+## License
+
+[MIT License](LICENSE)
 
 ## Contribute
 

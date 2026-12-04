@@ -8,11 +8,13 @@ check directories into the default Git hooks directory. It does not write Git
 configuration. A custom hook or effective hooks path elsewhere blocks setup.
 Inspect the conflict instead of replacing it.
 
-The project has no runtime package dependencies or unit-test suite.
-The [manifest](../package.json) owns package commands and loader declarations.
-The [native gate](../scripts/check.mjs) owns formatter arguments and validation
-bounds. Install its local tools and the scanners required by the shared hooks.
-Tool names and minimum versions belong to the
+The project has no runtime, dev, or optional package dependencies and no
+unit-test suite. DSH host and client requirements are declared as
+`peerDependencies` alongside `engines` and `dsh.compatibility`. The
+[manifest](../package.json) owns package commands, license, compatibility, peer,
+and loader declarations. The [native gate](../scripts/check.mjs) owns formatter
+arguments and validation bounds. Install its local tools and the scanners
+required by the shared hooks. Tool names and minimum versions belong to the
 [shared checks](../.githooks/lib/checks/push.sh), not this document.
 
 ## Validation
@@ -27,10 +29,13 @@ markdownlint-cli2 --config .githooks/lib/markdownlint.jsonc AGENTS.md README.md 
 git diff --check
 ```
 
-The full gate checks syntax, static lint, source format, JSON shape, locale-key
-parity, privacy patterns, distribution, and module registration. Smoke mode runs
-the same gate with its mode label. Staged mode reads the selected index, not
-unstaged edits. Use the full gate to assess the working tree.
+The full gate checks syntax, static lint, source format, JSON shape, MIT
+license alignment, `engines` and bounded `dsh.compatibility` range shape
+(`<upper-0` ceiling and verified `dshReleases`), `peerDependencies` alignment
+with `dsh.client.inject` and the web host bundle, locale-key parity, privacy
+patterns, distribution, and module registration. Smoke mode runs the same gate
+with its mode label. Staged mode reads the selected index, not unstaged edits.
+Use the full gate to assess the working tree.
 
 The gate requires Node.js, Deno, shfmt, and shellcheck at the versions pinned
 in [mise.toml](../mise.toml), failing closed when a tool is missing or below its
@@ -58,9 +63,14 @@ maintainer rather than editing these copies.
 Module smoke proves loader registration and the Host export. It does not prove
 rendering, selection, browser storage, asset delivery, or disposal.
 
-For behavior changes, exercise the installed plugin in a local Web UI. Include
-selection exclusions, semantic draft nodes, cancellation, command claims,
-rejected sends, reload persistence, and cards added during a submission.
+For behavior or manifest compatibility changes, exercise the installed plugin
+in a scratch DSH `web` profile under a temporary `DSH_HOME` (never mutating live
+`~/.dsh/profiles/*`). Verify zero compatibility warnings in
+`dsh plugin --profile web list`, confirm incompatibility rejection against a
+mismatched runtime version, and boot `dsh web --no-open --port 0` to verify the
+client bundle loads cleanly without console errors. For client behavior changes,
+also include selection exclusions, semantic draft nodes, cancellation, command
+claims, rejected sends, reload persistence, and cards added during a submission.
 Record the observed result and failures. Use local data, not production data.
 
 For documentation/comment-only changes, reread the final text and run lint.

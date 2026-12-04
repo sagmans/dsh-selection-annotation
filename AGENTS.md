@@ -13,6 +13,12 @@ The [Host entry](index.js) has no state or services.
 - Treat editable command claims as cancellation, not send acknowledgement.
 - Clear only submitted card IDs after a transaction returns to an empty draft.
 - Keep exports, the bundle patch, and locale keys aligned.
+- Keep `@local/selection-annotation` and `"private": true` unchanged so existing
+  profile registrations remain intact; do not publish to npm.
+- Keep `LICENSE`, `"license"`, `engines`, `peerDependencies` (aligned with
+  `dsh.client.inject` and the web host bundle), and bounded `dsh.compatibility`
+  (`<upper-0` ceiling and verified `dshReleases`) synchronized.
+- Keep runtime, dev, and optional dependencies empty.
 
 ## Read by task
 

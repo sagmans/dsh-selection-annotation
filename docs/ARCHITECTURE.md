@@ -5,9 +5,12 @@
 The [browser entry](../client.js) owns the complete feature. The
 [Host entry](../index.js) exists for bundle registration, not storage or services.
 The [manifest](../package.json) and [bundle patch](../cordis.patch.yml) own loader
-metadata. The browser loader supplies React so the plugin shares the application
-runtime. The browser entry is a concatenated classic script. Its lexical wrapper
-and function-expression bindings prevent global collisions. Keep React resolution
+and compatibility metadata, including `engines`, `peerDependencies`, and
+`dsh.compatibility` for the `web` and `desktop` profiles. The package stays
+private as `@local/selection-annotation` for source-linked profiles. The browser
+loader supplies React so the plugin shares the application runtime. The browser
+entry is a concatenated classic script. Its lexical wrapper and
+function-expression bindings prevent global collisions. Keep React resolution
 lazy so registration does not depend on components being ready.
 
 The overlay observes selections only inside one visible assistant step. Both

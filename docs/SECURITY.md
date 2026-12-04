@@ -29,12 +29,19 @@ Transaction acknowledgement removes only the captured card IDs, not newer work.
 
 ## Dependencies and distribution
 
-The [manifest](../package.json) has no package dependencies. The native gate
-rejects nonempty package dependency declarations. The browser uses
-the existing loader and its React runtime rather than a second bundled runtime.
+The [manifest](../package.json) declares no runtime, dev, or optional package
+dependencies. The native gate rejects nonempty `dependencies`,
+`devDependencies`, or `optionalDependencies` declarations. DSH host and client
+contracts live only in bounded `peerDependencies`, `engines`, and
+`dsh.compatibility` (`<upper-0` ceiling) so profiles resolve the host's own DSH
+packages, fail closed on untested future lines, and share the existing React
+runtime rather than bundling a second copy.
 
-The manifest owns an explicit distribution allowlist. The
-[native gate](../scripts/check.mjs) checks that exports exist within that list.
+The manifest owns an explicit distribution allowlist, including the top-level
+MIT [LICENSE](../LICENSE), and remains `"private": true` as
+`@local/selection-annotation` for source-linked profiles rather than npm
+publication. The [native gate](../scripts/check.mjs) checks that license
+metadata matches `LICENSE` and that exports exist within the allowlist.
 Development tools, local paths, credentials, logs, and evidence do not belong in
 the distributed bundle. Shared scanners still apply to any future vendor code.
 
