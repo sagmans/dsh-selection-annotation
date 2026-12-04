@@ -2,8 +2,17 @@
   "name": "@local/selection-annotation",
   "version": "1.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Reply to selected text in an agent response and carry every annotation into the next message.",
+  "engines": {
+    "node": ">=22.19.0",
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-client-ui-conversation": ">=0.2.2-rc.1 <0.3.0-0",
+    "@deepseek-ai/dsh-web-app": ">=0.2.2-rc.1 <0.3.0-0"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -16,6 +25,7 @@
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
+    "LICENSE",
     "README.md"
   ],
   "dsh": {
@@ -27,6 +37,16 @@
       "immediately": true,
       "inject": [
         "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    },
+    "compatibility": {
+      "dsh": ">=0.2.2-rc.1 <0.3.0-0",
+      "dshReleases": {
+        "0.2.2-rc.5": "compatible"
+      },
+      "profiles": [
+        "web",
+        "desktop"
       ]
     }
   },
