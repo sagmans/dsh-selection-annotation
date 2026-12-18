@@ -2,11 +2,10 @@
 
 ## Setup
 
-Run `scripts/setup-hooks` after cloning or moving the checkout.
-The [installer](../scripts/setup-hooks.mjs) links the shared hooks and local
-check directories into the default Git hooks directory. It does not write Git
-configuration. A custom hook or effective hooks path elsewhere blocks setup.
-Inspect the conflict instead of replacing it.
+Run [scripts/setup-hooks](../scripts/setup-hooks) once per clone. It sets local
+`core.hooksPath` to `.githooks`, verifies the five hook entrypoints are
+executable, warns if a worktree `core.hooksPath` overrides it or required
+scanners are missing, and prints the active hooks. It is idempotent.
 
 The project has no runtime, dev, or optional package dependencies and no
 unit-test suite. DSH host and client requirements are declared as
