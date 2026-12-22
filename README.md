@@ -45,12 +45,13 @@ cards above the message.
 
 ## Compatibility
 
-- **DSH:** `>=0.2.2-rc.1 <0.3.0-0` (verified on `0.2.2-rc.5`)
+- **DSH:** `>=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0`
+  (verified on `0.2.2-rc.5`, `0.3.0-rc.4`)
 - **Profiles:** `web`, `desktop`
-- **Node.js:** `>=22.19.0` package floor (DSH `>=0.2.2-rc.1` requires Node.js
-  `>=24.9.0`)
+- **Node.js:** `>=22.19.0` package floor (DSH `0.2.2-rc.x` requires `>=24.9.0`;
+  `0.3.0-rc.4` requires `^24.22.3 || >=26.13.1`)
 - **Peer dependencies:** `@deepseek-ai/dsh-client-ui-conversation` and
-  `@deepseek-ai/dsh-web-app` (`>=0.2.2-rc.1 <0.3.0-0`)
+  `@deepseek-ai/dsh-web-app` (`>=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0`)
 
 ## Install from source
 
